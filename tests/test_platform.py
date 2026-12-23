@@ -8,7 +8,7 @@ from gluonify import GluonifyServices
 
 from gluonify_source.config import SourceConfig
 from gluonify_source.main import build
-from gluonify_source.notes.store import MemoryNoteStore
+from gluonify_source.notes.store import GraphNoteStore, MemoryNoteStore
 from gluonify_source.notes.stores import effective_store, note_store
 from gluonify_source.platform import charm_url, endpoint_base
 
@@ -207,3 +207,13 @@ def test_swagger_ui_at_docs_interactive_locally_read_only_on_the_platform(charm:
     page = client(PLATFORM, charm, gdown).get("/docs")
     assert page.status_code == 200
     assert "Swagger UI is read-only in production" in page.text
+
+
+def test_a_not_ready_gdown_store_logs_the_exception_class_only(caplog: pytest.LogCaptureFixture) -> None:
+    class Down:
+        def execute_query(self, *args: object, **kwargs: object) -> object:
+            raise ConnectionError("bolt+s://secret-host refused")
+
+    assert GraphNoteStore(Down(), "notes").ready() is False
+    assert "gDown is not ready: ConnectionError" in caplog.text
+    assert "secret-host" not in caplog.text

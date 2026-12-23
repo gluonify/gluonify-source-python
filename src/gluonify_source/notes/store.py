@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import uuid
 from datetime import UTC, datetime
@@ -10,6 +11,7 @@ from typing import Any, Protocol
 from .models import NewNote, Note
 
 LIMIT = 200
+LOG = logging.getLogger(__name__)
 
 
 class Driver(Protocol):
@@ -106,7 +108,9 @@ class GraphNoteStore:
     def ready(self) -> bool:
         try:
             self._run("RETURN 1 AS ok", {})
-        except Exception:
+        except Exception as e:
+            # the class only: a driver message can carry the address or the account
+            LOG.warning("gDown is not ready: %s", type(e).__name__)
             return False
         return True
 

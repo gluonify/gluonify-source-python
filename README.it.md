@@ -148,7 +148,7 @@ Dopo aver cambiato una dipendenza: `uv lock && uv export --format requirements-t
 ## 8. Testare
 
 ```bash
-uv run pytest --cov          # 82 test
+uv run pytest --cov          # 84 test
 uv run ruff check . && uv run ruff format --check .
 ```
 
