@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import cast
 
 from gluonify import GluonifyServices
 
+from .bounded import BoundedDriver
 from .gdown import gdown_driver
 from .store import Driver, GraphNoteStore, MemoryNoteStore, NoteStore
 
@@ -35,6 +35,6 @@ def note_store(
             raise ValueError(
                 f'SOURCE_STORE=gdown needs a dedicated database ({DEDICATED_DATABASE}): deploy with "gdownDatabase": true'
             )
-        driver = gdown(services) if gdown else cast(Driver, gdown_driver(services.environ, dev=dev))
+        driver = gdown(services) if gdown else BoundedDriver(gdown_driver(services.environ, dev=dev))
         return GraphNoteStore(driver, database.strip())
     raise ValueError(f'unknown SOURCE_STORE: "{kind}" (auto, memory or gdown)')

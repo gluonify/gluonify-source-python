@@ -11,13 +11,23 @@ from typing import Any, Protocol
 from .models import NewNote, Note
 
 LIMIT = 200
+QUERY_TIMEOUT = 10.0  # seconds: a request gives up on a gDown that does not answer
+READY_TIMEOUT = 5.0  # seconds: the readiness probe gives up sooner
+MAX_NOTES_PER_PERSON = 200  # in memory only
+MAX_NOTES = 2000  # in memory only: about 35 MB when every note has the maximum size
 LOG = logging.getLogger(__name__)
 
 
 class Driver(Protocol):
-    """What GraphNoteStore uses of ``neo4j.Driver`` (faked in tests)."""
+    """What GraphNoteStore uses of ``BoundedDriver`` (faked in tests)."""
 
-    def execute_query(self, query: str, parameters: dict[str, Any] | None = ..., /, **kwargs: Any) -> Any: ...
+    def execute_query(
+        self, query: str, parameters: dict[str, Any] | None = ..., /, *, database_: str, timeout_: float
+    ) -> Any: ...
+
+
+class StoreFull(Exception):
+    """The store refuses one more note; the message is for the caller."""
 
 
 class NoteStore(Protocol):
@@ -34,7 +44,10 @@ def _new(new: NewNote, author: str) -> Note:
 
 
 class MemoryNoteStore:
-    """In memory: the default for development. Each replica has its own notes; they disappear on shutdown."""
+    """In memory: the default for development. Each replica has its own notes; they disappear on shutdown.
+
+    Bounded, per person and in total: one more note is refused (``StoreFull``), no other note is removed to make room.
+    """
 
     def __init__(self) -> None:
         self._notes: dict[str, Note] = {}
@@ -46,6 +59,10 @@ class MemoryNoteStore:
     def create(self, new: NewNote, author: str) -> Note:
         n = _new(new, author)
         with self._lock:
+            if len(self._notes) >= MAX_NOTES:
+                raise StoreFull(f"too many notes in memory: {MAX_NOTES} in total at most, delete one first")
+            if sum(other.author == n.author for other in self._notes.values()) >= MAX_NOTES_PER_PERSON:
+                raise StoreFull(f"too many notes in memory: {MAX_NOTES_PER_PERSON} per person at most, delete one first")
             self._notes[n.id] = n
         return n
 
@@ -72,8 +89,8 @@ class GraphNoteStore:
         self.driver = driver
         self.database = database
 
-    def _run(self, statement: str, parameters: dict[str, Any]) -> Any:
-        return self.driver.execute_query(statement, parameters, database_=self.database)
+    def _run(self, statement: str, parameters: dict[str, Any], timeout: float | None = None) -> Any:
+        return self.driver.execute_query(statement, parameters, database_=self.database, timeout_=timeout or QUERY_TIMEOUT)
 
     def kind(self) -> str:
         return "gdown"
@@ -107,7 +124,7 @@ class GraphNoteStore:
 
     def ready(self) -> bool:
         try:
-            self._run("RETURN 1 AS ok", {})
+            self._run("RETURN 1 AS ok", {}, READY_TIMEOUT)
         except Exception as e:
             # the class only: a driver message can carry the address or the account
             LOG.warning("gDown is not ready: %s", type(e).__name__)

@@ -57,6 +57,7 @@ class FakeGdown:
     def __init__(self) -> None:
         self.nodes: list[dict[str, Any]] = []
         self.calls: list[tuple[str, dict[str, Any], str | None]] = []
+        self.timeouts: list[float] = []
         self.down = False
         self.url: str | None = None
         self.options: dict[str, Any] = {}
@@ -70,6 +71,7 @@ class FakeGdown:
             raise OSError("gdown down")
         p = dict(parameters or {})
         self.calls.append((query, p, kw.get("database_")))
+        self.timeouts.append(kw["timeout_"])
         records: list[dict[str, Any]] = []
         deleted = 0
         if query.startswith("CREATE"):
@@ -129,7 +131,7 @@ PLATFORM = {
 def client(env: Mapping[str, str], charm: FakeCharm, gdown: FakeGdown | None = None) -> TestClient:
     def fake_gdown(s: GluonifyServices) -> Any:
         # the real gdown_driver of the app, with the neo4j driver constructor replaced by the fake
-        with patch.object(neo4j.GraphDatabase, "driver", lambda url, **kw: gdown.opened(url, kw)):
+        with patch.object(neo4j.AsyncGraphDatabase, "driver", lambda url, **kw: gdown.opened(url, kw)):
             return gdown_driver(s.environ)
 
     return TestClient(build(GluonifyServices(dict(env)), verifier=charm.verifier, gdown=fake_gdown))

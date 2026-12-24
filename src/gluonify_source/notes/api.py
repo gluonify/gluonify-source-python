@@ -15,7 +15,7 @@ from gluonify.fastapi import require_roles
 
 from ..config import READ, WRITE
 from .models import NewNote, Note
-from .store import NoteStore
+from .store import NoteStore, StoreFull
 
 router = APIRouter(prefix="/api/notes", tags=["Notes"])
 
@@ -44,9 +44,17 @@ def get_note(note_id: str, _: Reader, notes: Store) -> Note:
     return n
 
 
-@router.post("", status_code=201, summary="Creates a note (the author is the token subject)")
+@router.post(
+    "",
+    status_code=201,
+    summary="Creates a note (the author is the token subject)",
+    responses={409: {"description": "the in-memory store is full"}},
+)
 def create_note(new: NewNote, p: Writer, notes: Store, request: Request, response: Response) -> Note:
-    n = notes.create(new, p.subject)
+    try:
+        n = notes.create(new, p.subject)
+    except StoreFull as e:
+        raise HTTPException(409, str(e)) from e
     response.headers["Location"] = str(request.url_for("get_note", note_id=n.id))
     return n
 

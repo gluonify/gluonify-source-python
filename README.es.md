@@ -67,6 +67,7 @@ src/gluonify_source/
   notes/api.py              ← EL MODELO DE UN RECURSO REST (para copiar)
   notes/store.py            la interfaz NoteStore; MemoryNoteStore, GraphNoteStore (gDown)
   notes/gdown.py            CÓMO LLEGAR A gDOWN: el controlador neo4j en diez líneas (solo TLS, CA de la plataforma)
+  notes/bounded.py          un límite de tiempo en cada llamada a gDown, que el controlador no tiene
   notes/stores.py           elige la implementación (SOURCE_STORE): el lugar para conectar la suya
   platform.py               /api/platform y /api/auth-config
 tests/                      Charm simulado por una clave P-256 y su JWKS, gDown por un falso controlador neo4j
@@ -78,7 +79,7 @@ Lea [`notes/api.py`](src/gluonify_source/notes/api.py): es el modelo.
 
 1. **El modelo**: un `BaseModel` de pydantic (validado, serializado, descrito por OpenAPI).
 2. **El router**: `APIRouter(prefix="/api/orders", tags=["Orders"])`, funciones `@router.get/post/delete`, roles con una dependencia `Annotated[Principal, Depends(require_roles("shop:write"))]`. Inclúyalo en `main.build()`.
-3. **Códigos HTTP**: 201 + `Location` al crear, 204 sin cuerpo, 400 para un cuerpo no válido (`{"error": "invalid body", "violations": [...]}`), 401 sin token válido, 403 sin el rol, 404 para un identificador desconocido. Los errores son `{"error": "…"}`.
+3. **Códigos HTTP**: 201 + `Location` al crear, 204 sin cuerpo, 400 para un cuerpo no válido (`{"error": "invalid body", "violations": [...]}`), 401 sin token válido, 403 sin el rol, 404 para un identificador desconocido, 409 cuando el almacenamiento en memoria está lleno (`{"error": "too many notes in memory: …"}`). Los errores son `{"error": "…"}`.
 4. **Las pruebas**: copie [`tests/test_notes.py`](tests/test_notes.py): `charm.bearer("shop:read")` crea un token de prueba firmado.
 
 El almacenamiento está detrás de [`NoteStore`](src/gluonify_source/notes/store.py): impleméntela y añada un caso en [`stores.py`](src/gluonify_source/notes/stores.py).
@@ -91,15 +92,21 @@ La API verifica los tokens portadores emitidos por **Charm** (JWT, ES256) con `r
 
 `SOURCE_STORE=auto` (por defecto) usa **gDown** cuando la plataforma proporciona una base dedicada (`GLUONIFY_GDOWN_DATABASE`, de `"gdownDatabase": true`), y la memoria en otro caso. `GraphNoteStore` ejecuta cuatro sentencias Cypher parametrizadas en la base dedicada con el controlador oficial **`neo4j`**. No hay cliente gDown en el SDK: basta el controlador, y es su instalación (o la de **`neomodel`**, un OGM encima, si prefiere clases mapeadas) lo que hace que Bup deduzca `?gdown`.
 
+El almacenamiento **en memoria** sirve para probar la aplicación: cada instancia tiene sus propias notas, desaparecen cuando se detiene, y contiene como máximo **200 notas por persona y 2000 en total** (`MAX_NOTES_PER_PERSON` y `MAX_NOTES` en [`notes/store.py`](src/gluonify_source/notes/store.py)). Una nota más se rechaza con un 409; no se elimina nada para hacer sitio. Para conservar las notas, despliegue con `"gdownDatabase": true`.
+
 **Cómo llegar a gDown** ([`notes/gdown.py`](src/gluonify_source/notes/gdown.py), mostrado aquí con `os.environ`): Bolt es **solo TLS**, y la plataforma inyecta `GLUONIFY_GDOWN_BOLT_URL` (`bolt+s://` o `neo4j+s://`), `GLUONIFY_GDOWN_DATABASE`, `GLUONIFY_GDOWN_USER`, `GLUONIFY_GDOWN_PASSWORD` y `GLUONIFY_GDOWN_CA_FILE` (el PEM de la CA).
 
 ```python
+import asyncio
 import os
 
 import neo4j  # pip install neo4j  (Bup then infers "?gdown")
 
+# seconds: a connection (or the wait for a free one), then the retries after a failure
+BOUNDS = {"connection_timeout": 5.0, "connection_acquisition_timeout": 5.0, "max_transaction_retry_time": 2.0}
 
-def gdown_driver(dev: bool = False) -> neo4j.Driver:
+
+def gdown_driver(dev: bool = False) -> neo4j.AsyncDriver:
     url = os.environ["GLUONIFY_GDOWN_BOLT_URL"]  # bolt+s://… or neo4j+s://…
     scheme, rest = url.split("://", 1)
     if not scheme.endswith("+s") and not dev:
@@ -107,17 +114,24 @@ def gdown_driver(dev: bool = False) -> neo4j.Driver:
     auth = (os.environ["GLUONIFY_GDOWN_USER"], os.environ["GLUONIFY_GDOWN_PASSWORD"])
     ca = os.environ.get("GLUONIFY_GDOWN_CA_FILE")
     if ca and scheme.endswith("+s"):  # the driver refuses a custom CA with "+s": same TLS, explicit trust
-        return neo4j.GraphDatabase.driver(f"{scheme[:-2]}://{rest}", auth=auth, encrypted=True,
-                                          trusted_certificates=neo4j.TrustCustomCAs(ca))
-    return neo4j.GraphDatabase.driver(url, auth=auth)
+        return neo4j.AsyncGraphDatabase.driver(f"{scheme[:-2]}://{rest}", auth=auth, encrypted=True,
+                                               trusted_certificates=neo4j.TrustCustomCAs(ca), **BOUNDS)
+    return neo4j.AsyncGraphDatabase.driver(url, auth=auth, **BOUNDS)
 
 
 driver = gdown_driver()
-records, _, _ = driver.execute_query("MATCH (n:Note) RETURN n.title AS title",
-                                     database_=os.environ["GLUONIFY_GDOWN_DATABASE"])
+
+
+async def titles() -> list[str]:
+    async with asyncio.timeout(10):  # not an option of the driver: without it a stalled gDown holds the caller
+        records, _, _ = await driver.execute_query("MATCH (n:Note) RETURN n.title AS title",
+                                                   database_=os.environ["GLUONIFY_GDOWN_DATABASE"])
+    return [r["title"] for r in records]
 ```
 
 El controlador rechaza una CA propia con un esquema `+s`, de ahí `encrypted=True` con `TrustCustomCAs`: sigue siendo TLS, verificado con la CA de la plataforma. Una dirección `bolt://` sin TLS se rechaza, salvo con `SOURCE_DEV=1` (un gDown local), que la plataforma rechaza.
+
+**Un gDown que deja de responder.** Cada llamada tiene un límite, en constantes junto al código: 5 s para abrir una conexión u obtener una libre (`notes/gdown.py`), 10 s para una petición y 5 s para la sonda de disponibilidad, reintentos incluidos (`notes/store.py`). El controlador `neo4j` síncrono no puede limitar la espera de una respuesta: espera el tiempo que dice el servidor (300 s para gDown), o sin límite si el servidor no dice nada. Por eso [`notes/bounded.py`](src/gluonify_source/notes/bounded.py) ejecuta el controlador asíncrono, cancela la llamada al llegar al límite y cierra su conexión. Quien llama recibe entonces el mismo 500 que cuando gDown es inaccesible, y `/health/ready` responde 503. Una creación o una eliminación que termina así puede haberse realizado en gDown: vuelva a leer las notas antes de repetirla.
 
 ## 6. Configuración
 
@@ -148,11 +162,11 @@ Tras cambiar una dependencia: `uv lock && uv export --format requirements-txt --
 ## 8. Probar
 
 ```bash
-uv run pytest --cov          # 84 pruebas
+uv run pytest --cov          # 93 pruebas
 uv run ruff check . && uv run ruff format --check .
 ```
 
-Charm se simula con un par de claves P-256 cuyo JWKS lee el verificador; gDown con un falso controlador `neo4j` que interpreta las cuatro sentencias. Ambos almacenamientos pasan las mismas pruebas de API. `tests/test_conformity.py` comprueba el archivo de bloqueo y sus huellas, Python 3.13, la ausencia de archivos sensibles y de Dockerfile, y que los `uses` deducidos y declarados igualan los de `deploy/appspec.json`.
+Charm se simula con un par de claves P-256 cuyo JWKS lee el verificador; gDown con un falso controlador `neo4j` que interpreta las cuatro sentencias, y con un servidor TCP local que deja de responder para los límites (`tests/test_bounds.py`). Ambos almacenamientos pasan las mismas pruebas de API. `tests/test_conformity.py` comprueba el archivo de bloqueo y sus huellas, Python 3.13, la ausencia de archivos sensibles y de Dockerfile, y que los `uses` deducidos y declarados igualan los de `deploy/appspec.json`.
 
 ## 9. Lo que se traslada de gluonify-source, y lo que aún no
 

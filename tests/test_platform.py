@@ -178,13 +178,22 @@ def test_plain_bolt_refused_on_the_platform_and_allowed_for_dev() -> None:
         "GLUONIFY_GDOWN_PASSWORD": "p",
         "GLUONIFY_GDOWN_BOLT_URL": "bolt://localhost:7687",
     }
-    assert build(GluonifyServices(dev)).state.notes.kind() == "gdown"
+    store = build(GluonifyServices(dev)).state.notes
+    store.driver.close()
+    assert store.kind() == "gdown"
 
 
 def test_platform_driver_options(charm: FakeCharm, gdown: FakeGdown) -> None:
     client(PLATFORM, charm, gdown)
     assert gdown.url == "bolt+s://gdown:7687"
-    assert gdown.options == {"auth": ("app_1234", "pw")}
+    assert gdown.options["auth"] == ("app_1234", "pw")
+
+
+def test_a_query_has_ten_seconds_and_the_readiness_probe_five(charm: FakeCharm, gdown: FakeGdown) -> None:
+    c = client(PLATFORM, charm, gdown)
+    c.get("/api/notes", headers=charm.bearer("source:read"))
+    c.get("/health/ready")
+    assert gdown.timeouts == [10.0, 5.0]
 
 
 def test_gdown_without_database_fails_at_start() -> None:
