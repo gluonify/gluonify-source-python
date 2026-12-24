@@ -92,7 +92,7 @@ La API verifica los tokens portadores emitidos por **Charm** (JWT, ES256) con `r
 
 `SOURCE_STORE=auto` (por defecto) usa **gDown** cuando la plataforma proporciona una base dedicada (`GLUONIFY_GDOWN_DATABASE`, de `"gdownDatabase": true`), y la memoria en otro caso. `GraphNoteStore` ejecuta cuatro sentencias Cypher parametrizadas en la base dedicada con el controlador oficial **`neo4j`**. No hay cliente gDown en el SDK: basta el controlador, y es su instalación (o la de **`neomodel`**, un OGM encima, si prefiere clases mapeadas) lo que hace que Bup deduzca `?gdown`.
 
-El almacenamiento **en memoria** sirve para probar la aplicación: cada instancia tiene sus propias notas, desaparecen cuando se detiene, y contiene como máximo **200 notas por persona y 2000 en total** (`MAX_NOTES_PER_PERSON` y `MAX_NOTES` en [`notes/store.py`](src/gluonify_source/notes/store.py)). Una nota más se rechaza con un 409; no se elimina nada para hacer sitio. Para conservar las notas, despliegue con `"gdownDatabase": true`.
+El almacenamiento **en memoria** sirve para probar la aplicación: cada instancia tiene sus propias notas, desaparecen cuando se detiene, y contiene como máximo **200 notas por persona y 2000 en total** (`MAX_NOTES_PER_PERSON` y `MAX_NOTES` en [`notes/store.py`](src/gluonify_source/notes/store.py)). Una nota más se rechaza con un 409; no se elimina nada para hacer sitio. La lista solo muestra las 200 notas más recientes de todas las personas: guarde el identificador de una nota más antigua para leerla o eliminarla. Para conservar las notas, despliegue con `"gdownDatabase": true`.
 
 **Cómo llegar a gDown** ([`notes/gdown.py`](src/gluonify_source/notes/gdown.py), mostrado aquí con `os.environ`): Bolt es **solo TLS**, y la plataforma inyecta `GLUONIFY_GDOWN_BOLT_URL` (`bolt+s://` o `neo4j+s://`), `GLUONIFY_GDOWN_DATABASE`, `GLUONIFY_GDOWN_USER`, `GLUONIFY_GDOWN_PASSWORD` y `GLUONIFY_GDOWN_CA_FILE` (el PEM de la CA).
 
@@ -162,7 +162,7 @@ Tras cambiar una dependencia: `uv lock && uv export --format requirements-txt --
 ## 8. Probar
 
 ```bash
-uv run pytest --cov          # 93 pruebas
+uv run pytest --cov          # 95 pruebas
 uv run ruff check . && uv run ruff format --check .
 ```
 

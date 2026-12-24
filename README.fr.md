@@ -92,7 +92,7 @@ L'API vérifie les jetons porteurs émis par **Charm** (JWT, ES256) avec `requir
 
 `SOURCE_STORE=auto` (défaut) utilise **gDown** quand la plateforme fournit une base dédiée (`GLUONIFY_GDOWN_DATABASE`, venant de `"gdownDatabase": true`), la mémoire sinon. `GraphNoteStore` exécute quatre instructions Cypher paramétrées sur la base dédiée avec le pilote officiel **`neo4j`**. Il n'y a pas de client gDown dans le SDK : le pilote suffit, et c'est son installation (ou celle de **`neomodel`**, un OGM au-dessus, si vous préférez des classes associées) qui fait déduire `?gdown` à Bup.
 
-Le stockage **en mémoire** sert à essayer l'application : chaque instance a ses propres notes, elles disparaissent à son arrêt, et il contient au plus **200 notes par personne et 2000 au total** (`MAX_NOTES_PER_PERSON` et `MAX_NOTES` dans [`notes/store.py`](src/gluonify_source/notes/store.py)). Une note de plus est refusée par un 409 ; rien n'est supprimé pour faire de la place. Pour conserver les notes, déployez avec `"gdownDatabase": true`.
+Le stockage **en mémoire** sert à essayer l'application : chaque instance a ses propres notes, elles disparaissent à son arrêt, et il contient au plus **200 notes par personne et 2000 au total** (`MAX_NOTES_PER_PERSON` et `MAX_NOTES` dans [`notes/store.py`](src/gluonify_source/notes/store.py)). Une note de plus est refusée par un 409 ; rien n'est supprimé pour faire de la place. La liste ne montre que les 200 notes les plus récentes, toutes personnes confondues : gardez l'identifiant d'une note plus ancienne pour la lire ou la supprimer. Pour conserver les notes, déployez avec `"gdownDatabase": true`.
 
 **Comment joindre gDown** ([`notes/gdown.py`](src/gluonify_source/notes/gdown.py), montré ici avec `os.environ`) : Bolt est **en TLS seulement**, et la plateforme injecte `GLUONIFY_GDOWN_BOLT_URL` (`bolt+s://` ou `neo4j+s://`), `GLUONIFY_GDOWN_DATABASE`, `GLUONIFY_GDOWN_USER`, `GLUONIFY_GDOWN_PASSWORD` et `GLUONIFY_GDOWN_CA_FILE` (le PEM de l'AC).
 
@@ -162,7 +162,7 @@ Après un changement de dépendance : `uv lock && uv export --format requirement
 ## 8. Tester
 
 ```bash
-uv run pytest --cov          # 93 tests
+uv run pytest --cov          # 95 tests
 uv run ruff check . && uv run ruff format --check .
 ```
 

@@ -92,7 +92,7 @@ The API verifies bearer tokens issued by **Charm** (JWT, ES256) with `require_ro
 
 `SOURCE_STORE=auto` (default) uses **gDown** when the platform provides a dedicated database (`GLUONIFY_GDOWN_DATABASE`, from `"gdownDatabase": true`), memory otherwise. `GraphNoteStore` runs four parameterised Cypher statements on the dedicated database with the official **`neo4j`** driver. There is no SDK client for gDown: the driver is enough, and installing it (or **`neomodel`**, an OGM on top of it, if you prefer mapped classes) is what makes Bup infer `?gdown`.
 
-The **in-memory** store is for trying the application: each instance has its own notes, they disappear when it stops, and it holds at most **200 notes per person and 2000 in total** (`MAX_NOTES_PER_PERSON` and `MAX_NOTES` in [`notes/store.py`](src/gluonify_source/notes/store.py)). One more note is refused with a 409; nothing is removed to make room. To keep notes, deploy with `"gdownDatabase": true`.
+The **in-memory** store is for trying the application: each instance has its own notes, they disappear when it stops, and it holds at most **200 notes per person and 2000 in total** (`MAX_NOTES_PER_PERSON` and `MAX_NOTES` in [`notes/store.py`](src/gluonify_source/notes/store.py)). One more note is refused with a 409; nothing is removed to make room. The list shows only the 200 most recent notes of everyone: keep the id of an older one to read or delete it. To keep notes, deploy with `"gdownDatabase": true`.
 
 **How to reach gDown** ([`notes/gdown.py`](src/gluonify_source/notes/gdown.py), shown here with `os.environ`): Bolt is **TLS only**, and the platform injects `GLUONIFY_GDOWN_BOLT_URL` (`bolt+s://` or `neo4j+s://`), `GLUONIFY_GDOWN_DATABASE`, `GLUONIFY_GDOWN_USER`, `GLUONIFY_GDOWN_PASSWORD` and `GLUONIFY_GDOWN_CA_FILE` (the CA PEM).
 
@@ -162,7 +162,7 @@ After changing a dependency: `uv lock && uv export --format requirements-txt --n
 ## 8. Testing
 
 ```bash
-uv run pytest --cov          # 93 tests
+uv run pytest --cov          # 95 tests
 uv run ruff check . && uv run ruff format --check .
 ```
 

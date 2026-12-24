@@ -92,7 +92,7 @@ Die API prüft von **Charm** ausgestellte Bearer-Token (JWT, ES256) mit `require
 
 `SOURCE_STORE=auto` (Standard) verwendet **gDown**, wenn die Plattform eine eigene Datenbank bereitstellt (`GLUONIFY_GDOWN_DATABASE`, aus `"gdownDatabase": true`), sonst den Speicher. `GraphNoteStore` führt vier parametrisierte Cypher-Anweisungen auf der eigenen Datenbank mit dem offiziellen **`neo4j`**-Treiber aus. Das SDK hat keinen gDown-Client: der Treiber genügt, und seine Installation (oder die von **`neomodel`**, einem OGM darauf, wenn Sie abgebildete Klassen bevorzugen) lässt Bup `?gdown` ableiten.
 
-Die Ablage **im Arbeitsspeicher** dient zum Ausprobieren der Anwendung: jede Instanz hat ihre eigenen Notizen, sie verschwinden beim Beenden, und sie fasst höchstens **200 Notizen pro Person und 2000 insgesamt** (`MAX_NOTES_PER_PERSON` und `MAX_NOTES` in [`notes/store.py`](src/gluonify_source/notes/store.py)). Eine weitere Notiz wird mit 409 abgelehnt; nichts wird entfernt, um Platz zu schaffen. Um Notizen zu behalten, stellen Sie mit `"gdownDatabase": true` bereit.
+Die Ablage **im Arbeitsspeicher** dient zum Ausprobieren der Anwendung: jede Instanz hat ihre eigenen Notizen, sie verschwinden beim Beenden, und sie fasst höchstens **200 Notizen pro Person und 2000 insgesamt** (`MAX_NOTES_PER_PERSON` und `MAX_NOTES` in [`notes/store.py`](src/gluonify_source/notes/store.py)). Eine weitere Notiz wird mit 409 abgelehnt; nichts wird entfernt, um Platz zu schaffen. Die Liste zeigt nur die 200 neuesten Notizen aller Personen: bewahren Sie die Kennung einer älteren Notiz auf, um sie zu lesen oder zu löschen. Um Notizen zu behalten, stellen Sie mit `"gdownDatabase": true` bereit.
 
 **Wie man gDown erreicht** ([`notes/gdown.py`](src/gluonify_source/notes/gdown.py), hier mit `os.environ` gezeigt): Bolt ist **nur mit TLS** möglich, und die Plattform injiziert `GLUONIFY_GDOWN_BOLT_URL` (`bolt+s://` oder `neo4j+s://`), `GLUONIFY_GDOWN_DATABASE`, `GLUONIFY_GDOWN_USER`, `GLUONIFY_GDOWN_PASSWORD` und `GLUONIFY_GDOWN_CA_FILE` (das PEM der CA).
 
@@ -162,7 +162,7 @@ Nach einer Änderung der Abhängigkeiten: `uv lock && uv export --format require
 ## 8. Testen
 
 ```bash
-uv run pytest --cov          # 93 Tests
+uv run pytest --cov          # 95 Tests
 uv run ruff check . && uv run ruff format --check .
 ```
 

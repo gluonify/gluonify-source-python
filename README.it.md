@@ -92,7 +92,7 @@ L'API verifica i token bearer emessi da **Charm** (JWT, ES256) con `require_role
 
 `SOURCE_STORE=auto` (predefinito) usa **gDown** quando la piattaforma fornisce un database dedicato (`GLUONIFY_GDOWN_DATABASE`, da `"gdownDatabase": true`), altrimenti la memoria. `GraphNoteStore` esegue quattro istruzioni Cypher parametrizzate sul database dedicato con il driver ufficiale **`neo4j`**. Nell'SDK non c'è un client gDown: basta il driver, ed è la sua installazione (o quella di **`neomodel`**, un OGM sopra di esso, se preferite classi mappate) a far dedurre `?gdown` a Bup.
 
-L'archiviazione **in memoria** serve a provare l'applicazione: ogni istanza ha le proprie note, che scompaiono quando si ferma, e contiene al massimo **200 note per persona e 2000 in totale** (`MAX_NOTES_PER_PERSON` e `MAX_NOTES` in [`notes/store.py`](src/gluonify_source/notes/store.py)). Una nota in più è rifiutata con un 409; nulla viene rimosso per fare spazio. Per conservare le note, distribuite con `"gdownDatabase": true`.
+L'archiviazione **in memoria** serve a provare l'applicazione: ogni istanza ha le proprie note, che scompaiono quando si ferma, e contiene al massimo **200 note per persona e 2000 in totale** (`MAX_NOTES_PER_PERSON` e `MAX_NOTES` in [`notes/store.py`](src/gluonify_source/notes/store.py)). Una nota in più è rifiutata con un 409; nulla viene rimosso per fare spazio. L'elenco mostra solo le 200 note più recenti di tutte le persone: conservate l'identificatore di una nota più vecchia per leggerla o eliminarla. Per conservare le note, distribuite con `"gdownDatabase": true`.
 
 **Come raggiungere gDown** ([`notes/gdown.py`](src/gluonify_source/notes/gdown.py), mostrato qui con `os.environ`): Bolt è **solo TLS**, e la piattaforma inietta `GLUONIFY_GDOWN_BOLT_URL` (`bolt+s://` o `neo4j+s://`), `GLUONIFY_GDOWN_DATABASE`, `GLUONIFY_GDOWN_USER`, `GLUONIFY_GDOWN_PASSWORD` e `GLUONIFY_GDOWN_CA_FILE` (il PEM della CA).
 
@@ -162,7 +162,7 @@ Dopo aver cambiato una dipendenza: `uv lock && uv export --format requirements-t
 ## 8. Testare
 
 ```bash
-uv run pytest --cov          # 93 test
+uv run pytest --cov          # 95 test
 uv run ruff check . && uv run ruff format --check .
 ```
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -104,11 +105,38 @@ def test_opening_a_connection_has_its_own_bound(
     monkeypatch.setattr(STORE + "READY_TIMEOUT", 10 * MARGIN, raising=False)
     api = app(BoltServer())
     assert within_the_margin(lambda: api.get("/health/ready")).status_code == 503
-    assert "gDown is not ready: ServiceUnavailable" in caplog.text  # the driver's own error, not the bound of the call
+    # the driver's own error, not the bound of the call; which one depends on where the time ran out
+    assert re.search("gDown is not ready: (ServiceUnavailable|ConnectionAcquisitionTimeoutError)", caplog.text)
+
+
+def test_closing_the_driver_ends_a_call_in_flight(
+    app: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(STORE + "READY_TIMEOUT", 10 * MARGIN)
+    server = BoltServer(signs_in=True)
+    api = app(server)
+    driver = api.app.state.notes.driver  # type: ignore[attr-defined]
+
+    def close_during_the_call() -> None:
+        server.queried.wait(MARGIN)
+        driver.close()
+
+    threading.Thread(target=close_during_the_call, daemon=True).start()
+    assert within_the_margin(lambda: api.get("/health/ready")).status_code == 503
+    assert within_the_margin(lambda: api.get("/health/ready")).status_code == 503  # a call after the close fails at once
+    assert caplog.text.count("gDown is not ready: ServiceUnavailable") == 2
+
+
+def test_no_thread_starts_before_the_first_call(app: Callable[..., TestClient]) -> None:
+    before = set(threading.enumerate())
+    server = BoltServer()
+    app(server)
+    assert [t for t in set(threading.enumerate()) - before if t.name == "gdown"] == []  # a process forked now can call gDown
 
 
 def test_the_store_is_ready_again_once_gdown_answers(app: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(STORE + "QUERY_TIMEOUT", SHORT, raising=False)
+    monkeypatch.setattr(STORE + "READY_TIMEOUT", 10 * MARGIN, raising=False)
     server = BoltServer(signs_in=True)
     api = app(server)
     assert within_the_margin(lambda: api.get("/api/notes")).status_code == 500

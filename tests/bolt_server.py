@@ -33,12 +33,13 @@ RECORD = _chunk(b"\xb1\x71\x91\x01")
 class BoltServer:
     """``signs_in``: completes the handshake and the sign-in; ``answers``: also answers the queries (one record, ``ok`` = 1).
 
-    ``abandoned`` is set when a client closes its connection.
+    ``queried`` is set when a query arrives and stays without an answer, ``abandoned`` when a client closes its connection.
     """
 
     def __init__(self, *, signs_in: bool = False, answers: bool = False) -> None:
         self.signs_in, self.answers = signs_in, answers
         self.reached = threading.Event()
+        self.queried = threading.Event()
         self.abandoned = threading.Event()
         self._connections: list[socket.socket] = []
         self._listener = socket.create_server(("127.0.0.1", 0))
@@ -76,6 +77,7 @@ class BoltServer:
             if tag == HELLO:
                 connection.sendall(SIGNED_IN)
             elif not self.answers:
+                self.queried.set()
                 return
             elif tag == PULL:
                 connection.sendall(RECORD + SUCCESS)
